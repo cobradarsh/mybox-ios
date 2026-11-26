@@ -305,6 +305,10 @@ final class PlayerViewController: UIViewController {
         }
         lastTime = t
 
+        // A dead link: VLC goes to error, or straight back to stopped without ever playing.
+        if !startedPlaying, st == .stopped, let r = mediaReadyAt, Date().timeIntervalSince(r) > 3, errorView.isHidden {
+            showError(torrentHash != nil ? "Torrent peers did not send data in time." : "This source isn't working. The link may have expired.")
+        }
         if st == .error && errorView.isHidden {
             showError(startedPlaying ? "Playback stopped: the source stopped sending video." : "We couldn't start playback. Please try again.")
         }

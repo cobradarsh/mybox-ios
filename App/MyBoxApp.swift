@@ -148,6 +148,20 @@ struct RemoteImage: View {
     }
 }
 
+/// A picture that fills a box of the given height and the offered width, cropped, never wider than the screen.
+struct BannerImage: View {
+    var url: String?
+    var height: CGFloat
+    var maxPixel: CGFloat = 1200
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay(RemoteImage(url: url, maxPixel: maxPixel))
+            .clipped()
+    }
+}
+
 extension View {
     /// The shared stores, for SwiftUI screens shown from UIKit.
     @MainActor func withStores() -> some View {

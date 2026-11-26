@@ -191,9 +191,7 @@ struct Billboard: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            RemoteImage(url: meta.background ?? meta.poster, maxPixel: 1200)
-                .frame(height: 470)
-                .clipped()
+            BannerImage(url: meta.background ?? meta.poster, height: 470)
                 .overlay(LinearGradient(colors: [.clear, .black.opacity(0.4), .black], startPoint: .center, endPoint: .bottom))
             VStack(spacing: 14) {
                 if let logo = meta.logo {

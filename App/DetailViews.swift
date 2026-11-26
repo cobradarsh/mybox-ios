@@ -105,8 +105,7 @@ struct DetailView: View {
 
     private func header(_ m: MetaItem) -> some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: m.background ?? m.poster, maxPixel: 1200)
-                .frame(height: 300).frame(maxWidth: .infinity).clipped()
+            BannerImage(url: m.background ?? m.poster, height: 300)
                 .overlay(LinearGradient(colors: [.black.opacity(0.3), .clear, .black], startPoint: .top, endPoint: .bottom))
             HStack(alignment: .bottom, spacing: 14) {
                 RemoteImage(url: m.poster, maxPixel: 360).frame(width: 96, height: 144).clipShape(RoundedRectangle(cornerRadius: 8))
