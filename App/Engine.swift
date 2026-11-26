@@ -12,6 +12,7 @@ final class TorrentEngine {
     struct Stats: Decodable { var peers: Int?; var seeds: Int?; var total: Int?; var speed: Int64?; var done: Int64?; var size: Int64?; var hasInfo: Bool? }
     struct FileState: Decodable { var path: String; var size: Int64; var done: Int64 }
     struct EngineError: LocalizedError { var errorDescription: String? }
+    struct EngineErrorBody: Decodable { var error: String }
 
     static let videoExtensions: Set<String> = ["mkv", "mp4", "m4v", "avi", "mov", "ts", "m2ts", "webm", "wmv", "flv", "mpg", "mpeg", "3gp", "ogv"]
 
@@ -65,8 +66,7 @@ final class TorrentEngine {
         req.timeoutInterval = timeout
         let (data, resp) = try await URLSession.shared.data(for: req)
         if let h = resp as? HTTPURLResponse, h.statusCode != 200 {
-            struct E: Decodable { var error: String }
-            let msg = (try? JSONDecoder().decode(E.self, from: data))?.error ?? "Torrent engine error \(h.statusCode)"
+            let msg = (try? JSONDecoder().decode(EngineErrorBody.self, from: data))?.error ?? "Torrent engine error \(h.statusCode)"
             throw EngineError(errorDescription: msg)
         }
         return try JSONDecoder().decode(T.self, from: data)
