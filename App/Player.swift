@@ -22,6 +22,8 @@ enum PlayerLauncher {
         guard let top = UIApplication.topViewController() else { return }
         let vc = PlayerViewController(session: s)
         vc.modalPresentationStyle = .fullScreen
+        // The app must allow landscape before a landscape-only screen is presented, or UIKit throws.
+        AppDelegate.orientationMask = .landscape
         top.present(vc, animated: true)
     }
 }
