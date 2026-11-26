@@ -1,0 +1,85 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - README.md
+      - tools/phone.sh
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: engine/go.sum
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          go version
+
+      - name: Engine modules
+        working-directory: engine
+        run: |
+          go mod tidy
+          git diff --stat -- go.mod go.sum || true
+
+      - name: Engine tests (host)
+        working-directory: engine
+        run: go vet ./... && go test -count=1 -v ./...
+
+      - name: Engine live test, Sintel over BitTorrent (needs the network; does not fail the build)
+        continue-on-error: true
+        timeout-minutes: 6
+        working-directory: engine
+        run: MB_LIVE=1 go test -count=1 -v -run TestLiveSintel -timeout 5m ./...
+
+      - name: Engine for iOS
+        run: bash engine/build_ios.sh
+
+      - name: MobileVLCKit cache
+        uses: actions/cache@v4
+        with:
+          path: Vendor
+          key: vlckit-3.6.0-arm64-v1
+
+      - name: MobileVLCKit
+        run: bash tools/fetch_vlckit.sh
+
+      - name: Build
+        run: bash build.sh
+
+      - name: Verify
+        run: |
+          APP=build/Payload/MyBox.app
+          xcrun lipo -info "$APP/MyBox"
+          xcrun otool -l "$APP/MyBox" | grep -A5 LC_BUILD_VERSION | head -6
+          xcrun otool -L "$APP/MyBox"
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundleIdentifier|AppIcon|MinimumOSVersion|CFBundleShortVersionString' || true
+          codesign -d --entitlements - --xml "$APP/MyBox" | plutil -p - || true
+          codesign --verify --deep --verbose "$APP"
+          du -sh "$APP" "$APP/MyBox" "$APP/Frameworks/MobileVLCKit.framework"
+          shasum -a 256 build/MyBox.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyBox
+          path: build/MyBox.ipa
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-modules
+          path: |
+            engine/go.mod
+            engine/go.sum
+          if-no-files-found: ignore

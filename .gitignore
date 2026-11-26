@@ -1,0 +1,5 @@
+build/
+Vendor/
+engine/out/
+.vlc/
+shots/
