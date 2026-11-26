@@ -10,7 +10,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Intel: the Apple-chip macOS runners often wait 15+ minutes or are never assigned (seen 2026-11-26).
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
