@@ -279,7 +279,7 @@ final class PlayerViewController: UIViewController {
             }
         }
         guard let url = url else { showError("Invalid stream URL"); return }
-        Diag.log("play \(url.scheme ?? "")://\(url.host ?? "")\(url.path.prefix(90))")
+        Diag.log("play \(url.scheme ?? "")://\(url.host ?? "")")   // host only: a debrid file link is a credential of sorts
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(AppSettings.shared.bufferMs)")
         if let ms = LibraryStore.shared.resumePosition(session.videoId) {
