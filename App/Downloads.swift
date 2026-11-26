@@ -114,7 +114,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     // MARK: Web links
 
     private func startHTTP(_ item: DownloadItem) {
-        guard let s = item.stream.url, let url = URL(string: s) else { return }
+        guard let s = item.stream.url, let url = URL.lenient(s) else { return }
         var req = URLRequest(url: url)
         for (k, v) in item.stream.behaviorHints?.requestHeaders ?? [:] { req.setValue(v, forHTTPHeaderField: k) }
         let task = session.downloadTask(with: req)

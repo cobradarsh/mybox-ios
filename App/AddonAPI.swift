@@ -26,9 +26,10 @@ enum AddonAPI {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.lowercased().hasPrefix("stremio://") { s = "https://" + s.dropFirst("stremio://".count) }
         if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") { s = "https://" + s }
-        guard var comps = URLComponents(string: s), comps.host != nil else { return nil }
-        if !comps.path.hasSuffix("manifest.json") {
-            comps.path = (comps.path.hasSuffix("/") ? comps.path : comps.path + "/") + "manifest.json"
+        guard let u = URL.lenient(s), var comps = URLComponents(url: u, resolvingAgainstBaseURL: false), comps.host != nil else { return nil }
+        let path = comps.percentEncodedPath
+        if !path.hasSuffix("manifest.json") {
+            comps.percentEncodedPath = (path.hasSuffix("/") ? path : path + "/") + "manifest.json"
         }
         return comps.string
     }
@@ -45,7 +46,7 @@ enum AddonAPI {
     }
 
     static func fetchManifest(_ raw: String) async throws -> Addon {
-        guard let s = normalizeManifestURL(raw), let url = URL(string: s) else { throw AddonError.badURL }
+        guard let s = normalizeManifestURL(raw), let url = URL.lenient(s) else { throw AddonError.badURL }
         do {
             let m = try await get(Manifest.self, url)
             return Addon(transportUrl: s, manifest: m)
@@ -54,16 +55,9 @@ enum AddonAPI {
         }
     }
 
-    static let pathAllowed: CharacterSet = {
-        var s = CharacterSet.alphanumerics
-        s.insert(charactersIn: "-._~:@!$'()*,;")
-        return s
-    }()
-    static let valueAllowed: CharacterSet = {
-        var s = CharacterSet.alphanumerics
-        s.insert(charactersIn: "-._~")
-        return s
-    }()
+    // ASCII only: CharacterSet.alphanumerics also holds non-Latin letters, which iOS 16 then refuses in a URL.
+    static let pathAllowed = CharacterSet(charactersIn: URL.asciiAlphanumerics + "-._~:@!$'()*,;")
+    static let valueAllowed = CharacterSet(charactersIn: URL.asciiAlphanumerics + "-._~")
 
     static func resourceURL(_ addon: Addon, _ resource: String, _ type: String, _ id: String, extra: [(String, String)] = []) -> URL? {
         var s = addon.base + "/" + resource + "/" + (type.addingPercentEncoding(withAllowedCharacters: pathAllowed) ?? type)
@@ -71,7 +65,7 @@ enum AddonAPI {
         if !extra.isEmpty {
             s += "/" + extra.map { k, v in "\(k)=\(v.addingPercentEncoding(withAllowedCharacters: valueAllowed) ?? v)" }.joined(separator: "&")
         }
-        return URL(string: s + ".json")
+        return URL.lenient(s + ".json")
     }
 
     static func catalog(_ addon: Addon, _ cat: CatalogDef, extra: [(String, String)] = []) async throws -> [MetaItem] {
@@ -98,6 +92,21 @@ enum AddonAPI {
         guard let url = resourceURL(addon, "subtitles", type, id) else { throw AddonError.badURL }
         struct R: Decodable { var subtitles: LossyArray<SubtitleItem>? }
         return try await get(R.self, url).subtitles?.items ?? []
+    }
+}
+
+extension URL {
+    static let asciiAlphanumerics = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    /// Everything a URL may hold as is, plus "%" so escapes already in the text stay as they are.
+    static let lenientAllowed = CharacterSet(charactersIn: asciiAlphanumerics + "-._~:/?#[]@!$&'()*+,;=%")
+
+    /// iOS 16's URL(string:) refuses links with characters such as "|" (Torrentio puts its options, the debrid key
+    /// among them, into the link that way) or spaces; iOS 17 escapes them itself. This escapes them on 16 too.
+    static func lenient(_ raw: String) -> URL? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let u = URL(string: s) { return u }
+        guard let e = s.addingPercentEncoding(withAllowedCharacters: lenientAllowed) else { return nil }
+        return URL(string: e)
     }
 }
 

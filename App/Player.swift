@@ -15,7 +15,7 @@ struct PlaySession {
 enum PlayerLauncher {
     @MainActor
     static func play(_ s: PlaySession) {
-        if let ext = s.stream.externalUrl, s.stream.url == nil, s.stream.infoHash == nil, let u = URL(string: ext) {
+        if let ext = s.stream.externalUrl, s.stream.url == nil, s.stream.infoHash == nil, let u = URL.lenient(ext) {
             UIApplication.shared.open(u)
             return
         }
@@ -199,7 +199,7 @@ final class PlayerViewController: UIViewController {
         if let f = session.localFile {
             url = f
         } else if let u = s.url {
-            url = URL(string: u)
+            url = URL.lenient(u)
         } else if let ih = s.infoHash {
             do {
                 let info = try await TorrentEngine.shared.add(infoHash: ih, trackers: s.trackers, wait: 60)
@@ -276,7 +276,7 @@ final class PlayerViewController: UIViewController {
     }
 
     private func addSubtitle(_ sub: SubtitleItem) {
-        guard let u = URL(string: sub.url) else { return }
+        guard let u = URL.lenient(sub.url) else { return }
         // VLC reads remote subtitle files itself.
         _ = player.addPlaybackSlave(u, type: .subtitle, enforce: true)
         Diag.log("subtitle \(sub.lang) \(sub.url.prefix(120))")

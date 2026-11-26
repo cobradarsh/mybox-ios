@@ -371,7 +371,9 @@ struct StreamItem: Codable, Hashable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyCodingKey.self)
         url = c.str("url")
-        infoHash = c.str("infoHash")?.lowercased()
+        // A real info hash is 40 hex digits; anything else would make a broken engine URL.
+        infoHash = c.str("infoHash")?.lowercased().trimmingCharacters(in: .whitespaces)
+        if let h = infoHash, h.count != 40 || !h.allSatisfy({ $0.isHexDigit }) { infoHash = nil }
         fileIdx = c.int("fileIdx")
         ytId = c.str("ytId")
         externalUrl = c.str("externalUrl")

@@ -112,7 +112,7 @@ final class ImageCache {
     func load(_ s: String, maxPixel: CGFloat) async -> UIImage? {
         let key = "\(s)#\(Int(maxPixel))"
         if let i = get(key) { return i }
-        guard let u = URL(string: s), let got = try? await URLSession.shared.data(from: u) else { return nil }
+        guard let u = URL.lenient(s), let got = try? await URLSession.shared.data(from: u) else { return nil }
         let data = got.0
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: maxPixel,
