@@ -14,9 +14,31 @@ enum Diag {
         if enabled { log("launch \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? "")") }
     }
 
+    // Debrid keys travel inside add-on links (Torrentio puts "realdebrid=<key>" in its address and
+    // "/resolve/realdebrid/<key>/" in its stream links). Nothing that looks like one may reach the log.
+    private static let keyed = try! NSRegularExpression(
+        pattern: "(realdebrid|premiumize|alldebrid|debridlink|easydebrid|offcloud|torbox|putio|highway|apikey|api_key|token)([=/:])[^/|&%\\s\"]+",
+        options: [.caseInsensitive])
+    private static let longToken = try! NSRegularExpression(pattern: "[A-Za-z0-9_-]{24,}")
+
+    static func redact(_ s: String) -> String {
+        let a = keyed.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: (s as NSString).length), withTemplate: "$1$2<key>")
+        let ns = a as NSString
+        var out = ""
+        var last = 0
+        for m in longToken.matches(in: a, range: NSRange(location: 0, length: ns.length)) {
+            let tok = ns.substring(with: m.range)
+            let infoHash = tok.count == 40 && tok.allSatisfy { $0.isHexDigit }
+            out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+            out += infoHash ? tok : "<…>"
+            last = m.range.location + m.range.length
+        }
+        return out + ns.substring(from: last)
+    }
+
     static func log(_ s: String) {
         guard enabled else { return }
-        let line = "\(ISO8601DateFormatter().string(from: Date())) \(s)\n"
+        let line = "\(ISO8601DateFormatter().string(from: Date())) \(redact(s))\n"
         q.async {
             if let h = try? FileHandle(forWritingTo: logURL) {
                 h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close()
@@ -76,6 +98,12 @@ enum Diag {
             if !Router.shared.homePath.isEmpty { Router.shared.homePath.removeLast() }
         case "dismiss":
             UIApplication.topViewController()?.dismiss(animated: false)
+        case "detailplay":
+            // On an open detail page: tap Play, then pick source i (q = 2160/1080/720/480 to choose within a quality).
+            Router.shared.diagPlay = Router.DiagPlay(index: Int(a["i"] ?? "0") ?? 0, quality: Int(a["q"] ?? "0") ?? 0)
+        case "forget":
+            let n = LibraryStore.shared.forget(metaId: a["meta"] ?? "", within: Double(a["mins"] ?? "60").map { $0 * 60 } ?? 3600)
+            log("forgot \(n) progress entries of \(a["meta"] ?? "")")
         case "snapshot":
             snapshot(a["name"] ?? "snap")
         default:

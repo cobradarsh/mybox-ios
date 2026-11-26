@@ -19,8 +19,24 @@ enum PlayerLauncher {
             UIApplication.shared.open(u)
             return
         }
+        present(PlayerViewController(session: s), attempt: 0)
+    }
+
+    /// Presents once no screen is opening or closing. A sheet that is closing takes anything shown on it along,
+    /// which is how tapping a source used to end with no player at all.
+    @MainActor
+    private static func present(_ vc: PlayerViewController, attempt: Int) {
         guard let top = UIApplication.topViewController() else { return }
-        let vc = PlayerViewController(session: s)
+        let busy = top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator != nil
+        if (busy || attempt == 0) && attempt < 40 {
+            // The first look always waits a moment: SwiftUI starts closing a sheet only after the tap returns.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                present(vc, attempt: attempt + 1)
+            }
+            return
+        }
+        Diag.log("present player on \(type(of: top)) after \(attempt) checks")
         vc.modalPresentationStyle = .fullScreen
         // The app must allow landscape before a landscape-only screen is presented, or UIKit throws.
         AppDelegate.orientationMask = .landscape
@@ -140,6 +156,17 @@ final class PlayerViewController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Taken away by something else (not the close button): stop the video and give portrait back.
+        guard !closed, presentedViewController == nil else { return }
+        Diag.log("player removed without close")
+        shutdown()
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        UIApplication.topViewController()?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+    }
+
     private func rotate(to mask: UIInterfaceOrientationMask) {
         setNeedsUpdateOfSupportedInterfaceOrientations()
         view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
@@ -184,6 +211,34 @@ final class PlayerViewController: UIViewController {
         loadSubtitles()
     }
 
+    /// Asks the source for its first bytes once, following redirects (Torrentio's debrid links resolve to the debrid
+    /// server, which can take several seconds). VLC then gets the final address; an HTTP error or a web page in place
+    /// of a video becomes a clear message instead of a silent failure. On a network error VLC still gets to try.
+    static func probe(_ url: URL, headers: [String: String]) async -> (URL, String?) {
+        var req = URLRequest(url: url, timeoutInterval: 45)
+        req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let t0 = Date()
+        do {
+            let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+            bytes.task.cancel()
+            guard let h = resp as? HTTPURLResponse else { return (url, nil) }
+            let mime = h.mimeType?.lowercased() ?? ""
+            Diag.log("probe \(h.statusCode) \(h.url?.host ?? "-") \(mime) \(h.expectedContentLength) in \(String(format: "%.1f", Date().timeIntervalSince(t0)))s")
+            switch h.statusCode {
+            case 401, 403: return (url, "The source refused the request (error \(h.statusCode)). If it's a debrid link, check the key or account in the add-on's settings.")
+            case 404, 410: return (url, "This source isn't available any more (error \(h.statusCode)). Try another source.")
+            case 400..<600: return (url, "The source answered with error \(h.statusCode). Try another source.")
+            default: break
+            }
+            if mime.hasPrefix("text/html") { return (url, "The source sent a web page instead of a video. Try another source.") }
+            return (h.url ?? url, nil)
+        } catch {
+            Diag.log("probe failed after \(String(format: "%.1f", Date().timeIntervalSince(t0)))s: \(error.localizedDescription)")
+            return (url, nil)
+        }
+    }
+
     static func next(after v: Video?, in eps: [Video]) -> Video? {
         guard let v = v, let i = eps.firstIndex(where: { $0.id == v.id }), i + 1 < eps.count else { return nil }
         let n = eps[i + 1]
@@ -199,7 +254,12 @@ final class PlayerViewController: UIViewController {
         if let f = session.localFile {
             url = f
         } else if let u = s.url {
-            url = URL.lenient(u)
+            guard let raw = URL.lenient(u) else { showError("Invalid stream URL"); return }
+            showSpinner(true, text: "Preparing stream")
+            let (resolved, problem) = await Self.probe(raw, headers: s.behaviorHints?.requestHeaders ?? [:])
+            if Task.isCancelled { return }
+            if let p = problem { showError(p); return }
+            url = resolved
         } else if let ih = s.infoHash {
             do {
                 let info = try await TorrentEngine.shared.add(infoHash: ih, trackers: s.trackers, wait: 60)
@@ -219,7 +279,7 @@ final class PlayerViewController: UIViewController {
             }
         }
         guard let url = url else { showError("Invalid stream URL"); return }
-        Diag.log("play \(url.absoluteString.prefix(160))")
+        Diag.log("play \(url.scheme ?? "")://\(url.host ?? "")\(url.path.prefix(90))")
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(AppSettings.shared.bufferMs)")
         if let ms = LibraryStore.shared.resumePosition(session.videoId) {
@@ -496,19 +556,28 @@ final class PlayerViewController: UIViewController {
 
     // MARK: Actions
 
-    @objc func close() {
+    private var closed = false
+
+    /// Stops everything and gives portrait back; once.
+    private func shutdown() {
+        guard !closed else { return }
+        closed = true
         saveProgress()
         tick?.invalidate()
         stopCountdown()
         teardownMedia()
         player.drawable = nil
         AppDelegate.orientationMask = .portrait
+        if Diag.player === self { Diag.player = nil }
+    }
+
+    @objc func close() {
+        shutdown()
         let presenter = presentingViewController
         dismiss(animated: true) {
             presenter?.setNeedsUpdateOfSupportedInterfaceOrientations()
             presenter?.view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
         }
-        if Diag.player === self { Diag.player = nil }
     }
 
     @objc private func togglePlay() {

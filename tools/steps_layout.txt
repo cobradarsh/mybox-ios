@@ -1,0 +1,27 @@
+# Layout after the banner fix, and web links (working and dead)
+diag tab?i=0
+sleep 4
+snap home 2
+diag open?type=movie&id=tt1375666&name=Inception
+sleep 4
+snap movie 2
+diag back
+diag open?type=series&id=tt0903747&name=Breaking%20Bad
+sleep 5
+snap series 2
+diag back
+diag play?url=https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4&name=Web%20test&id=diag-web
+sleep 6
+diag player
+snap web 1
+diag close
+sleep 2
+diag play?url=https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4&name=Dead%20link&id=diag-dead
+sleep 8
+diag player
+snap dead 1
+diag close
+sleep 2
+diag state
+sleep 2
+log 30

@@ -1,0 +1,18 @@
+# Tap Play on a movie and pick a 1080p source through the real sources sheet (the user's own add-ons)
+diag tab?i=0
+sleep 2
+diag open?type=movie&id=tt1375666&name=Inception
+sleep 4
+diag detailplay?i=0&q=1080
+sleep 12
+snap debrid-start 1
+sleep 15
+diag player
+snap debrid-playing 1
+diag close
+sleep 2
+# take the test off the user's Continue Watching
+diag forget?meta=tt1375666&mins=30
+diag back
+sleep 1
+log 40

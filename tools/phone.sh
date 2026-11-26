@@ -46,7 +46,8 @@ case "${1:-}" in
         ;;
     launch) $SSH "uiopen 'mybox://'; echo uiopen-exit=\$?" ;;
     diag) $SSH "uiopen 'mybox://_diag/$2'; echo uiopen-exit=\$?" ;;
-    log) C="$(container)"; $SSH "tail -n ${2:-40} '$C/Library/Caches/mb-diag.log' 2>/dev/null" ;;
+    # The app already hides debrid keys in its log; the sed is a second guard so none reaches this PC.
+    log) C="$(container)"; $SSH "tail -n ${2:-40} '$C/Library/Caches/mb-diag.log' 2>/dev/null" | sed -E 's/[A-Za-z0-9_-]{30,}/<…>/g' ;;
     snap)
         C="$(container)"; mkdir -p "$OUT"
         $SSH "rm -f '$C/Library/Caches/mb-snap-$2.png'; uiopen 'mybox://_diag/snapshot?name=$2'" >/dev/null

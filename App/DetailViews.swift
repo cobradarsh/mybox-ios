@@ -53,8 +53,13 @@ struct DetailView: View {
     @StateObject private var model: DetailModel
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var downloads: DownloadManager
+    @EnvironmentObject var router: Router
     @State private var picker: PickerJob?
     @State private var message: String?
+    @State private var pendingPlay: PlaySession?
+    @State private var pendingDownload: PendingDownload?
+
+    struct PendingDownload { var video: Video?; var stream: StreamItem }
     @Environment(\.openURL) private var openURL
 
     struct PickerJob: Identifiable {
@@ -88,18 +93,49 @@ struct DetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
         .task { if model.loading { await model.load(addonBase: route.addonBase) } }
-        .sheet(item: $picker) { job in
+        .sheet(item: $picker, onDismiss: afterPicker) { job in
             StreamPickerView(meta: model.meta, video: job.video, mode: job.mode) { s in
-                picker = nil
+                // Act once the sheet is gone: a player shown on a closing sheet closes with it.
                 if job.mode == .download {
-                    message = downloads.enqueue(meta: model.meta, video: job.video, stream: s) ?? "Added to Downloads."
+                    pendingDownload = PendingDownload(video: job.video, stream: s)
                 } else {
-                    PlayerLauncher.play(PlaySession(meta: model.meta, video: job.video, stream: s, episodes: model.meta.episodes, localFile: nil))
+                    pendingPlay = PlaySession(meta: model.meta, video: job.video, stream: s, episodes: model.meta.episodes, localFile: nil)
                 }
+                picker = nil
             }
+        }
+        .onChange(of: router.diagPlay) { want in
+            if want != nil && !model.loading { playTapped() }
+        }
+        .onChange(of: model.loading) { loading in
+            if !loading && router.diagPlay != nil { playTapped() }
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func afterPicker() {
+        if let p = pendingPlay {
+            pendingPlay = nil
+            PlayerLauncher.play(p)
+        }
+        if let d = pendingDownload {
+            pendingDownload = nil
+            message = downloads.enqueue(meta: model.meta, video: d.video, stream: d.stream) ?? "Added to Downloads."
+        }
+    }
+
+    /// The Play button: the downloaded copy if there is one, else the sources sheet.
+    private func playTapped() {
+        let m = model.meta
+        let ep = model.isSeries ? model.episodeToPlay(library) : nil
+        if model.isSeries && ep == nil { return }
+        let offline = downloads.item(for: ep?.id ?? m.id).flatMap { $0.state == .done ? $0 : nil }
+        if let o = offline, let f = o.fileURL {
+            PlayerLauncher.play(PlaySession(meta: m, video: ep, stream: o.stream, episodes: m.episodes, localFile: f))
+        } else {
+            picker = PickerJob(video: ep, mode: .play)
         }
     }
 
@@ -144,13 +180,7 @@ struct DetailView: View {
         }()
         let offline = downloads.item(for: resumeId).flatMap { $0.state == .done ? $0 : nil }
         return VStack(spacing: 10) {
-            Button {
-                if let o = offline, let f = o.fileURL {
-                    PlayerLauncher.play(PlaySession(meta: m, video: ep, stream: o.stream, episodes: m.episodes, localFile: f))
-                } else {
-                    picker = PickerJob(video: ep, mode: .play)
-                }
-            } label: {
+            Button { playTapped() } label: {
                 Label(offline != nil ? playTitle + " (Offline)" : playTitle, systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
@@ -286,6 +316,14 @@ final class StreamModel: ObservableObject {
                     list = []
                     err = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 }
+                if Diag.enabled {
+                    let urls = list.filter { $0.url != nil }.count, torrents = list.filter { $0.isTorrent }.count
+                    Diag.log("streams \(g.addon.name) \(type) \(id): \(list.count) (links \(urls), torrents \(torrents)) error=\(err ?? "-")")
+                    for (n, s) in list.prefix(4).enumerated() {
+                        let where_ = s.url.flatMap { URL.lenient($0)?.host } ?? (s.isTorrent ? "torrent" : "-")
+                        Diag.log("  #\(n) \(s.text.replacingOccurrences(of: "\n", with: " ").prefix(110)) \(where_)")
+                    }
+                }
                 if let i = groups.firstIndex(where: { $0.id == g.id }) {
                     groups[i].streams = list.filter { $0.isPlayable || $0.externalUrl != nil }
                     groups[i].loading = false
@@ -360,6 +398,16 @@ struct StreamPickerView: View {
             }
         }
         .onAppear { model.load(type: meta.type, id: video?.id ?? meta.id) }
+        .onReceive(model.$groups) { groups in
+            // Test hook: pick a source the way a tap does (see Diag "detailplay").
+            guard mode == .play, let want = Router.shared.diagPlay, !groups.isEmpty, !groups.contains(where: { $0.loading }) else { return }
+            Router.shared.diagPlay = nil
+            let all = groups.flatMap { $0.streams }.filter { $0.isPlayable && (want.quality == 0 || $0.quality == want.quality) }
+            guard want.index < all.count else { Diag.log("autoplay: only \(all.count) sources"); return }
+            let s = all[want.index]
+            Diag.log("autoplay picks \(s.addonName): \(s.text.replacingOccurrences(of: "\n", with: " ").prefix(100))")
+            DispatchQueue.main.async { onPick(s) }
+        }
         .withStores()
     }
 }

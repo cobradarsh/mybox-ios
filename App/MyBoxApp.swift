@@ -76,6 +76,9 @@ final class Router: ObservableObject {
     @Published var searchPath = NavigationPath()
     @Published var boxPath = NavigationPath()
     @Published var installPrompt: String?
+    /// Test hook: tap Play on the open detail page and pick source `index` (of quality `quality`, 0 = any).
+    struct DiagPlay: Equatable { var index: Int; var quality: Int }
+    @Published var diagPlay: DiagPlay?
 
     func show(_ r: MetaRoute) {
         switch tab {

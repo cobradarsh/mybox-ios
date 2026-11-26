@@ -220,6 +220,7 @@ struct ContinueCard: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var router: Router
     @State private var picking = false
+    @State private var pendingStream: StreamItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -249,10 +250,12 @@ struct ContinueCard: View {
             Button { router.show(MetaRoute(p.meta)) } label: { Label("View Details", systemImage: "info.circle") }
             Button(role: .destructive) { library.removeFromContinue(metaId: p.meta.id) } label: { Label("Remove from Continue Watching", systemImage: "xmark") }
         }
-        .sheet(isPresented: $picking) {
+        .sheet(isPresented: $picking, onDismiss: {
+            if let s = pendingStream { pendingStream = nil; play(s, episodes: []) }
+        }) {
             StreamPickerView(meta: p.meta, video: video, mode: .play) { s in
+                pendingStream = s
                 picking = false
-                play(s, episodes: [])
             }
         }
     }

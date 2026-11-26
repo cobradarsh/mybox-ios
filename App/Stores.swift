@@ -202,6 +202,15 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Drops progress of a title recorded in the last `seconds` (test cleanup); older progress stays.
+    func forget(metaId: String, within seconds: TimeInterval) -> Int {
+        let cut = Date().addingTimeInterval(-seconds)
+        let gone = progress.values.filter { $0.meta.id == metaId && $0.updatedAt >= cut }.map { $0.videoId }
+        for v in gone { progress[v] = nil; watched.remove(v) }
+        save()
+        return gone.count
+    }
+
     func removeFromContinue(metaId: String) {
         hiddenFromContinue.insert(metaId)
         save()
