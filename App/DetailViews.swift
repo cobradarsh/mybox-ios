@@ -168,7 +168,7 @@ struct DetailView: View {
                         Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
                     }
                 }
-            }.buttonStyle(.bordered).tint(.white)
+            }.buttonStyle(.bordered).tint(.white).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
