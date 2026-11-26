@@ -60,6 +60,10 @@ final class PlayerViewController: UIViewController {
     private(set) var session: PlaySession
     private var player: VLCMediaPlayer!
     private let videoView = UIView()
+    /// VLC hangs a tap recognizer of its own (for DVD menus) on the superview of the view it draws into. On our own
+    /// view it answered every single tap before ours could, so tapping the video never brought the controls back.
+    /// This host is that superview, and it takes no touches, so VLC's recognizer never sees one.
+    private let videoHost = UIView()
 
     // controls
     private let controls = UIView()
@@ -724,9 +728,17 @@ final class PlayerViewController: UIViewController {
     // MARK: UI
 
     private func buildUI() {
+        videoHost.backgroundColor = .black
+        videoHost.isUserInteractionEnabled = false
+        add(videoHost, fill: true)
         videoView.backgroundColor = .black
         videoView.isUserInteractionEnabled = false
-        add(videoView, fill: true)
+        videoView.translatesAutoresizingMaskIntoConstraints = false
+        videoHost.addSubview(videoView)
+        NSLayoutConstraint.activate([
+            videoView.topAnchor.constraint(equalTo: videoHost.topAnchor), videoView.bottomAnchor.constraint(equalTo: videoHost.bottomAnchor),
+            videoView.leadingAnchor.constraint(equalTo: videoHost.leadingAnchor), videoView.trailingAnchor.constraint(equalTo: videoHost.trailingAnchor),
+        ])
 
         add(controls, fill: true)
         controls.addSubview(topShade)
@@ -859,6 +871,8 @@ final class PlayerViewController: UIViewController {
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         let dbl = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        tap.name = "mybox.tap"
+        dbl.name = "mybox.doubletap"
         dbl.numberOfTapsRequired = 2
         tap.require(toFail: dbl)
         tap.delegate = self
@@ -866,6 +880,8 @@ final class PlayerViewController: UIViewController {
         view.addGestureRecognizer(tap)
         view.addGestureRecognizer(dbl)
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+        pinch.name = "mybox.pinch"
+        pinch.delegate = self
         view.addGestureRecognizer(pinch)
         showControls()
     }
@@ -887,6 +903,7 @@ final class PlayerViewController: UIViewController {
     }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
+        Diag.log("tap: controls were \(controls.alpha > 0.5 ? "shown" : "hidden")")
         if controls.alpha > 0.5 { hideControls() } else { showControls() }
     }
 
@@ -947,7 +964,35 @@ final class PlayerViewController: UIViewController {
         return "player state=\(player.state.rawValue) playing=\(player.isPlaying) started=\(startedPlaying) t=\(t) len=\(len) " +
             "subs=\(subtitles.count) embeddedSubs=\((player.videoSubTitlesNames as? [String])?.count ?? 0) audio=\((player.audioTrackNames as? [String])?.count ?? 0) " +
             "torrent=\(torrentHash ?? "-") status=\"\(statusLabel.isHidden ? "" : (statusLabel.text ?? ""))\" error=\(errorView.isHidden ? "-" : errorView.message) " +
-            "skip=\(skipButton.isHidden ? "-" : (skipButton.title(for: .normal) ?? "")) upNext=\(!upNext.isHidden) next=\(nextVideo?.id ?? "-") video=\(player.videoSize)"
+            "skip=\(skipButton.isHidden ? "-" : (skipButton.title(for: .normal) ?? "")) upNext=\(!upNext.isHidden) next=\(nextVideo?.id ?? "-") video=\(player.videoSize) " +
+            "controls=\(controls.alpha > 0.5 ? "shown" : "hidden")"
+    }
+
+    /// For the test hooks: every gesture recognizer in the player, and which of them a tap on the picture reaches.
+    var diagGestures: String {
+        func label(_ g: UIGestureRecognizer) -> String { g.name ?? String(describing: type(of: g)) }
+        var all: [String] = []
+        func walk(_ v: UIView) {
+            for g in v.gestureRecognizers ?? [] {
+                all.append("\(label(g)) on \(type(of: v))\(v.isUserInteractionEnabled ? "" : " (takes no touches)")")
+            }
+            v.subviews.forEach(walk)
+        }
+        walk(view)
+        // Where a tap lands with the controls hidden: hit-test like UIKit does, then every recognizer from that view up.
+        let saved = controls.alpha
+        controls.alpha = 0
+        let p = CGPoint(x: view.bounds.width * 0.7, y: view.bounds.height * 0.35)
+        let hit = view.hitTest(p, with: nil)
+        controls.alpha = saved
+        var reach: [String] = []
+        var v = hit
+        while let x = v {
+            for g in x.gestureRecognizers ?? [] where g.isEnabled { reach.append(label(g)) }
+            if x === view { break }
+            v = x.superview
+        }
+        return "recognizers: \(all.joined(separator: "; ")) || a tap on the picture lands on \(hit.map { String(describing: type(of: $0)) } ?? "-") and reaches: \(reach.joined(separator: ", "))"
     }
 }
 
@@ -956,6 +1001,11 @@ extension PlayerViewController: UIGestureRecognizerDelegate {
         var v: UIView? = touch.view
         while let x = v { if x is UIControl || x === upNext || x === errorView { return false }; v = x.superview }
         return true
+    }
+
+    /// Never lose a tap to a recognizer that isn't ours (the order between our own tap and double tap still holds).
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 }
 

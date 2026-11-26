@@ -1,0 +1,14 @@
+# Which tap recognizers a tap on the picture reaches while a video plays (Sintel, CC BY, over the torrent engine)
+diag torrent?ih=08ada5a7a6183aae1e09d831df6748d566095a10&name=Sintel&id=diag-sintel&tr=wss://tracker.webtorrent.dev
+sleep 15
+diag gestures
+diag player
+sleep 6
+# the controls should have hidden themselves by now
+diag player
+snap tap-hidden 1
+diag close
+sleep 2
+diag forget?meta=diag-sintel&mins=30
+sleep 1
+log 12

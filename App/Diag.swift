@@ -84,6 +84,8 @@ enum Diag {
             PlayerLauncher.play(PlaySession(meta: meta, video: nil, stream: s, episodes: [], localFile: nil))
         case "seek":
             player?.seek(toMs: Int(a["ms"] ?? "0") ?? 0)
+        case "gestures":
+            log(player?.diagGestures ?? "no player")
         case "controls":
             player?.showControls(autoHide: false)
         case "close":
