@@ -490,7 +490,7 @@ final class PlayerViewController: UIViewController {
 
     // MARK: Actions
 
-    @objc private func close() {
+    @objc func close() {
         saveProgress()
         tick?.invalidate()
         stopCountdown()

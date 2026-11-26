@@ -1,0 +1,45 @@
+# Home with catalogs
+diag tab?i=0
+sleep 4
+snap home 2
+# A movie and a series from Cinemeta
+diag open?type=movie&id=tt1375666&name=Inception
+sleep 4
+snap movie 2
+diag back
+diag open?type=series&id=tt0903747&name=Breaking%20Bad
+sleep 5
+snap series 2
+diag back
+# Search
+diag tab?i=1
+sleep 1
+snap search 1
+diag tab?i=0
+# Sintel (Blender, CC BY) through the torrent engine
+diag torrent?ih=08ada5a7a6183aae1e09d831df6748d566095a10&name=Sintel&id=diag-sintel&tr=wss://tracker.webtorrent.dev
+sleep 6
+diag player
+snap torrent-start 1
+sleep 20
+diag player
+diag controls
+sleep 1
+snap torrent-playing 1
+# seek over the torrent
+diag seek?ms=600000
+sleep 15
+diag player
+snap torrent-seek 1
+diag close
+sleep 2
+# A web video (Google's sample bucket)
+diag play?url=https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4&name=Web%20test&id=diag-web
+sleep 10
+diag player
+snap web 1
+diag close
+sleep 2
+diag state
+sleep 2
+log 60

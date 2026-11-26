@@ -252,11 +252,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 try FileManager.default.moveItem(atPath: path, toPath: dest.path)
                 try? FileManager.default.removeItem(at: Paths.torrents.appendingPathComponent(ih))
             } catch { err = error.localizedDescription }
+            let failure = err
             await MainActor.run {
                 self.finishing.remove(id)
                 self.torrentFile[id] = nil
                 self.update(id) {
-                    if let e = err { $0.state = .failed; $0.error = e } else { $0.state = .done; $0.file = name; $0.received = $0.total }
+                    if let e = failure { $0.state = .failed; $0.error = e } else { $0.state = .done; $0.file = name; $0.received = $0.total }
                 }
                 self.save()
             }

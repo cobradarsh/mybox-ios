@@ -65,7 +65,7 @@ enum Diag {
         case "controls":
             player?.showControls(autoHide: false)
         case "close":
-            player?.dismiss(animated: false)
+            player?.close()
         case "tab":
             Router.shared.tab = Int(a["i"] ?? "0") ?? 0
         case "open":
